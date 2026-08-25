@@ -361,22 +361,21 @@ duration_by_class=duration_by_class%>%
 
 
 ### Models
-```{r Models on mean temperature}
-hist(diff_long$Temperature)
-hist(log(diff_long$Temperature))
-diff_long$Date_re=as.numeric(diff_long$Date)
-mod_mean_temp=lmer(Temperature~Treatment+(1|Date_re),data=diff_long)
 
-check_model(mod_mean_temp) #niquel
+```{r Models on mean daily temperature}
+mean_daily_temp_intervention=daily_temp_ttt%>%filter(Date>=begin_treatment & Date <=end_treatment)
+
+hist(mean_daily_temp_intervention$mean)
+mean_daily_temp_intervention$Date_re=as.numeric(mean_daily_temp_intervention$Date)
+
+mod_mean_temp=lmer(mean~Treatment+(1|Date_re),data=mean_daily_temp_intervention)
+
+check_model(mod_mean_temp)
 
 Anova(mod_mean_temp)
 r2(mod_mean_temp)
 
 emmeans(mod_mean_temp,pairwise~Treatment,adjust="tukey")
-
-diff_long_mean%>%
-  group_by(Treatment)%>%
-  get_summary_stats(Temperature,type="common")
 ```
 
 ```{r Models on daily variation}
@@ -1323,13 +1322,14 @@ bilan_bleached=bilan %>%
 
 ```{r Logistic regression}
 df=bilan %>%
-  filter(Treatment != "Cooled") %>%
- filter(Species!="Acropora globiceps")
+  filter(Treatment != "Cooled") %>% #because 0% bleaching
+  filter(Species!="Acropora globiceps") #because 100% bleaching
+
 df$Treatment=factor(df$Treatment,levels=c("Control","Shaded","Cooled"))
 df$Genotype=factor(df$Genotype)
 df$Genotype=as.numeric(df$Genotype)
 
-#mod_bleaching=glmer(Bleaching~Treatment*Species+(1|Genotype), data = df,family = binomial(link="logit")) #it's off = remove random effect
+#mod_bleaching=glmer(Bleaching~Treatment*Species+(1|Genotype), data = df,family = binomial(link="logit")) #it's off => remove random effect
 mod_bleaching=glm(Bleaching~Treatment*Species, data = df,family = binomial(link="logit"))
 
 #Genotype not significant -> tried model,but doesn't converge with glmer, glmmTMB is off
@@ -1344,9 +1344,6 @@ r2(mod_bleaching)
 Anova(mod_bleaching)
 
 emmeans(mod_bleaching, pairwise~Treatment|Species,type="response",adjust='fdr')
-
-emmeans(mod_bleaching, pairwise~Treatment,type="response",adjust='fdr')
-
 ```
 
 ```{r Predictions good plot}
@@ -1662,8 +1659,8 @@ ggarrange(arranged_survived,arranged_bl_dead,arranged_other_dead,nrow=3)
 # Growth
 ## Raw data
 ```{r Data}
-growth=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Growth_long.xslx")
-growth_wide=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Growth_wide.xslx")
+growth=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Growth_long.xlsx")
+growth_wide=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Growth_wide.xlsx")
 
 growth$Treatment=factor(growth$Treatment,levels=c("Control","Shaded","Cooled"))
 ```
@@ -1681,7 +1678,7 @@ mean_growth$Period=factor(mean_growth$Period,levels=c("Pre-bleaching","Post-blea
 
 ## Model
 ```{r}
-growth=na.omit(growth)
+growth=na.omit(growth) #fragments dead in November so no April-Nov growth
 hist(growth$Growth)
 hist(log(growth$Growth))
 
@@ -1962,7 +1959,7 @@ ggarrange(arranged_prebleaching,arranged_postbleaching,nrow=2)
 
 # Pigmentation
 ```{r warning=FALSE}
-pig_all=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Pigmentation.xslx")
+pig_all=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Pigmentation.xlsx")
 
 Data=pig_all
 Data$Group=paste(Data$TimePoint, Data$Tag)
@@ -2034,7 +2031,8 @@ Blch$Treatment=factor(Blch$Treatment,levels=c("Control","Shaded","Cooled"))
 Blch$Species=factor(Blch$Species,levels=c("Acropora globiceps","Pocillopora cf. tuahiniensis","Pavona duerdeni"))
 Blch$TimePoint=factor(Blch$TimePoint,levels=c("t0","t1","t2","t3"))
 
-mod_pig2=glmmTMB(Bleaching.Score_std~Treatment*Species*TimePoint+(1|Genotype),data=Blch,family=Gamma("log")) #tested log with gaussian, but gamma is best
+mod_pig=glmmTMB(Bleaching.Score_std~Treatment*Species*TimePoint+(1|Genotype/Tag),data=Blch,family=Gamma("log"))
+mod_pig2=glmmTMB(Bleaching.Score_std~Treatment*Species*TimePoint+(1|Genotype),data=Blch,family=Gamma("log"))
 anova(mod_pig,mod_pig2) #don't keep tag as random
 mod_pig3=glmmTMB(Bleaching.Score_std~Treatment*Species*TimePoint,data=Blch,family=Gamma("log"))
 anova(mod_pig2,mod_pig3) #keep genotype as random
@@ -2391,15 +2389,13 @@ index=index+1
 # Lab
 ## Flash-frozen fragments
 ```{r List of flash-frozen fragments}
-ff_list=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/List_FF.xlsx")
+ff_list=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Lab/List_FF.xlsx")
 ```
 
 
 ## Surface & metadata
 ```{r Function to calculate surface area}
 get_area=function(data){
-
-  # Some tests
 
   # w1_scratched higher than w2_scratched
   if (any(data$w1_scratched > data$w2_scratched)){
@@ -2420,7 +2416,7 @@ get_area=function(data){
 ```
 
 ```{r Metadata}
-metadata=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Metadata_FF.xlsx")
+metadata=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Lab/Metadata_FF.xlsx")
 
 data_wax=read_excel("~/Documents/PhD/Tetiaroa/2024/Lab/Wax-1.xlsx",col_types=c("date","numeric","numeric","numeric"))
 data_area=data_wax[,c("Tube","w1_scratched","w2_scratched")]
@@ -2432,22 +2428,20 @@ metadata=merge(metadata,surface,by="Tube",all.x=T)
 
 ## Zoox density 
 ```{r Data - calculation of amount of zoox}
-zoox=read_excel("~/Documents/PhD/Tetiaroa/2024/Lab/Zoox_count-3.xlsx")
-zoox=zoox[,1:14]
-zoox=merge(zoox,metadata,by="Tube",all.y=T)
+zoox=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Lab/Symbiont_count.xlsx")
 
 zoox_normal=zoox %>%
   filter(Dilution == 0, Concentration == 0)
 
 zoox_dilution=zoox %>% 
   filter(Dilution == 1)
-zoox_dilution$fD=((zoox_dilution$`Volume ajouté (µL)`+1000)/1000)
+zoox_dilution$fD=((zoox_dilution$`Added volume (µL)`+1000)/1000)
 
 zoox_concentration=zoox %>% 
   filter(Concentration == 1)
 
 zoox_normal=zoox_normal%>%
-  pivot_longer(cols=9:14,
+  pivot_longer(cols=6:11,
                         names_to = "count_replicate",
                         values_to = "count_subsample")
 
@@ -2455,20 +2449,20 @@ zoox_normal$Total_zoox_per_area=(zoox_normal$count_subsample*zoox_normal$Slurry*
 
 
 zoox_dilution=zoox_dilution%>%
-  pivot_longer(cols =9:14,
+  pivot_longer(cols =6:11,
                         names_to = "count_replicate",
                         values_to = "count_subsample")
 
-zoox_dilution$Total_zoox_per_area=((zoox_dilution$count_subsample*zoox_dilution$Slurry*10000)/zoox_dilution$area)*((zoox_dilution$`Volume ajouté (µL)`+1000)/1000)
+zoox_dilution$Total_zoox_per_area=((zoox_dilution$count_subsample*zoox_dilution$Slurry*10000)/zoox_dilution$area)*((zoox_dilution$`Added volume (µL)`+1000)/1000)
 
 
 zoox_concentration=zoox_concentration %>%
-  pivot_longer(cols =9:14,
+  pivot_longer(cols =6:11,
                         names_to = "count_replicate",
                         values_to = "count_subsample")
 
 
-zoox_concentration$Total_zoox_per_area=((zoox_concentration$count_subsample*zoox_concentration$Slurry*10000*zoox_concentration$`Volume resuspendu (µL)`/1000)/zoox_concentration$area)
+zoox_concentration$Total_zoox_per_area=((zoox_concentration$count_subsample*zoox_concentration$Slurry*10000*zoox_concentration$`Concentration volume (µL)`/1000)/zoox_concentration$area)
 
 
 zoox_normal=zoox_normal%>%dplyr::select(Tube,Genotype,Timepoint, Species, Treatment, count_replicate,count_subsample,Total_zoox_per_area)
@@ -2711,7 +2705,7 @@ ggarrange(arranged_prebleaching, arranged_postbleaching, nrow = 2)
 
 ## Chlorophyll concentration
 ```{r Data}
-chl_avg=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Chlorophyll_concentration.xlsx")
+chl_avg=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Lab/Chlorophyll_concentration.xlsx")
 ```
 
 ### Chl a
@@ -3133,7 +3127,7 @@ ggarrange(arranged_prebleaching, arranged_postbleaching, nrow = 2)
 
 ## Proteins
 ```{r Data}
-proteins_all=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Proteins.xlsx")
+proteins_all=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Lab/Proteins.xlsx")
 
 proteins_all$Treatment=factor(proteins_all$Treatment,levels=c("Control","Shaded","Cooled"))
 
@@ -3368,7 +3362,7 @@ ggarrange(arranged_prebleaching, arranged_postbleaching, nrow = 2)
 
 ## Carbohydrates
 ```{r}
-carb_all=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Carbohydrates.xlsx")
+carb_all=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Lab/Carbohydrates.xlsx")
 
 
 carb_mean_tube=carb_all%>%
@@ -3598,7 +3592,7 @@ ggarrange(arranged_prebleaching, arranged_postbleaching, nrow = 2)
 
 ## Lipids
 ```{r}
-lipid_all=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Lipids.xlsx")
+lipid_all=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Lab/Lipids.xlsx")
 
 lipid_mean_tube=lipid_all%>%
   group_by(Species,Treatment,Tube,Timepoint,Genotype)%>%
@@ -3821,7 +3815,7 @@ ggarrange(arranged_prebleaching, arranged_postbleaching, nrow = 2)
 
 ## Total energy stores
 ```{r}
-metadata=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Metadata_with_LAB.xlsx")
+metadata=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Lab/Metadata_with_LAB.xlsx")
 metadata$Species2=factor(metadata$Species,levels=c("Acropora globiceps","Pocillopora cf. tuahiniensis","Pavona duerdeni"))#,labels=c("Acropora globiceps","Pocillopora cf. tuahiniensis","Pavona duerdeni"))
 metadata$Treatment=factor(metadata$Treatment,levels=c("Control","Shaded","Cooled"))
 ```
@@ -4048,7 +4042,7 @@ ggarrange(arranged_pig+ theme(plot.margin = margin(0.2, 2, 2, 1)),  # top, right
 )
 ```
 
-```{r Boxplot energetics}
+```{r Boxplot energy}
 alpha_palette=c(0.2,0.65)
 size_point=0.9
 color_box="white"
@@ -4683,12 +4677,12 @@ ggsave("~/Documents/PhD/Tetiaroa/2024/Results/Contrasts_April_Novemberv3_REVIEWE
 # ITS2
 ## Data
 ```{r}
-metadata_its2=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/metadata_ITS2.xlsx")
+metadata_its2=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/ITS2/metadata_ITS2.xlsx")
 ```
 
 ```{r Loading ITS2}
 #Abundance raw counts
-its2Seq = read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/post_med_seqs/659_20251217T223802_DBV_20251224T170634.seqs.absolute.clean.xlsx")
+its2Seq = read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/ITS2/659_20251217T223802_DBV_20251224T170634.seqs.absolute.clean.xlsx")
 its2Seq = merge(metadata_its2,its2Seq,by="sample_name",all.x=T)
 its2Seq$Treatment=factor(its2Seq$Treatment,levels=c("Control","Shaded","Cooled"))
 its2Seq$Timepoint=factor(its2Seq$Timepoint,levels=c("t0","t1","t3"))
@@ -4696,7 +4690,7 @@ its2Seq$Species=factor(its2Seq$Species,levels=c("Acropora globiceps","Pavona due
 
 
 #Abundance relative
-its2Seq_rel = read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Tetiaroa.seqs.relative.abund_and_meta_clean.xlsx")
+its2Seq_rel = read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/ITS2/Tetiaroa.seqs.relative.abund_and_meta_clean.xlsx")
 its2Seq_rel = merge(metadata_its2,its2Seq_rel,by="sample_name",all.x=T)
 its2Seq_rel$Treatment=factor(its2Seq_rel$Treatment,levels=c("Control","Shaded","Cooled"))
 its2Seq_rel$Timepoint=factor(its2Seq_rel$Timepoint,levels=c("t0","t1","t3"))
@@ -4705,20 +4699,20 @@ its2Seq_rel$Species=factor(its2Seq_rel$Species,levels=c("Acropora globiceps","Pa
 
 
 #ITS2 profiles
-profiles_raw=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Tetiaroa.profiles.absolute.abund_and_meta_clean.xlsx")
+profiles_raw=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/ITS2/Tetiaroa.profiles.absolute.abund_and_meta_clean.xlsx")
 profiles_raw = merge(metadata_its2,profiles_raw,by="sample_name",all.x=T)
 profiles_raw$Treatment=factor(profiles_raw$Treatment,levels=c("Control","Shaded","Cooled"))
 profiles_raw$Timepoint=factor(profiles_raw$Timepoint,levels=c("t0","t1","t3"))
 profiles_raw$Species=factor(profiles_raw$Species,levels=c("Acropora globiceps","Pavona duerdeni","Pocillopora cf. tuahiniensis"))
 
 
-profiles_rel=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/Tetiaroa.profiles.relative.abund_and_meta_clean.xlsx")
+profiles_rel=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/ITS2/Tetiaroa.profiles.relative.abund_and_meta_clean.xlsx")
 profiles_rel = merge(metadata_its2,profiles_rel,by="sample_name",all.x=T)
 profiles_rel$Treatment=factor(profiles_rel$Treatment,levels=c("Control","Shaded","Cooled"))
 profiles_rel$Timepoint=factor(profiles_rel$Timepoint,levels=c("t0","t1","t3"))
 profiles_rel$Species=factor(profiles_rel$Species,levels=c("Acropora globiceps","Pavona duerdeni","Pocillopora cf. tuahiniensis"))
 
-profiles_meta=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/profiles.meta_only.xlsx")
+profiles_meta=read_excel("~/Documents/PhD/Tetiaroa/Paper Tetiaroa/Code & data/ITS2/profiles.meta_only.xlsx")
 profiles_meta=profiles_meta[,c(2,3,4,7,9)]
 colnames(profiles_meta)[4]="name"
 colnames(profiles_meta)[2]="Majority_seq"
